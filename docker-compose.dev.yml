@@ -1,0 +1,62 @@
+version: '3.8'
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: estate_frontend_dev
+    restart: unless-stopped
+    ports:
+      - '4444:4444'
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NEXT_PUBLIC_API_URL=http://backend:2222/api
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: estate_backend_dev
+    restart: unless-stopped
+    ports:
+      - '2222:2222'
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    env_file:
+      - ./backend/.env
+    environment:
+      - DATABASE_URL=postgresql://deploy:devpassword@database:5432/estatedb
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - database
+      - redis
+
+  database:
+    image: postgres:15-alpine
+    container_name: estate_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: deploy
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: estatedb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - '127.0.0.1:5432:5432'
+
+  redis:
+    image: redis:7-alpine
+    container_name: estate_redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:

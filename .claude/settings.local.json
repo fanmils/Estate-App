@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose up *)",
+      "Bash(npm install *)",
+      "Bash(docker-compose *)",
+      "Bash(netstat -tlnp)",
+      "Read(//etc/nginx/sites-enabled/**)",
+      "Read(//etc/nginx/conf.d/**)",
+      "Bash(xargs ls *)",
+      "Bash(docker run *)",
+      "Bash(docker compose *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://127.0.0.1:4444)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://127.0.0.1:2222/api)",
+      "Bash(nginx -t)",
+      "Bash(systemctl is-active *)",
+      "Bash(nginx -T)",
+      "Read(//etc/nginx/sites-available/**)",
+      "Bash(nginx -s reload)",
+      "Bash(curl -vk https://mils-estate.myestate.name.ng:8443)",
+      "Bash(dig myestate.name.ng +short)",
+      "Bash(dig *.myestate.name.ng +short)",
+      "Bash(docker exec estate_db *)",
+      "Bash(npm run *)",
+      "Bash(chmod +x *)",
+      "Bash(docker restart estate_backend *)"
+    ]
+  }
+}

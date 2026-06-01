@@ -1,0 +1,10 @@
+{
+  "name": "estate-manager",
+  "private": true,
+  "workspaces": ["frontend", "backend"],
+  "scripts": {
+    "dev": "docker compose -f docker-compose.dev.yml up",
+    "build": "docker compose build",
+    "test": "npm run test --workspaces"
+  }
+}

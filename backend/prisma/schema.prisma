@@ -1,0 +1,466 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  ESTATE_ADMIN
+  RESIDENT
+  SECURITY
+}
+
+model User {
+  id                     String                   @id @default(cuid())
+  email                  String                   @unique
+  passwordHash           String
+  phone                  String?
+  role                   Role                     @default(RESIDENT)
+  isEmailVerified        Boolean                  @default(false)
+  twoFactorEnabled       Boolean                  @default(false)
+  twoFactorSecret        String?
+  mustChangePassword     Boolean                  @default(false)
+  loginAttempts          Int                      @default(0)
+  lockedUntil            DateTime?
+  lastLoginIp            String?
+  lastLoginAt            DateTime?
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  estateUsers            EstateUser[]
+  refreshTokens          RefreshToken[]
+  auditLogs              AuditLog[]
+  residentProfile        ResidentProfile[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  estateId  String?
+  action    String
+  metadata  Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Estate {
+  id              String         @id @default(cuid())
+  name            String
+  subdomain       String         @unique
+  logoUrl         String?
+  primaryColor    String         @default("#2563eb")
+  secondaryColor  String         @default("#64748b")
+  isActive        Boolean        @default(true)
+  featuresEnabled Json           @default("{}")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  estateUsers     EstateUser[]
+  blocks          Block[]
+  announcements   Announcement[]
+  events          Event[]
+}
+
+model EstateUser {
+  id       String   @id @default(cuid())
+  userId   String
+  estateId String
+  role     Role
+  joinedAt DateTime @default(now())
+  user     User     @relation(fields: [userId], references: [id])
+  estate   Estate   @relation(fields: [estateId], references: [id])
+
+  @@unique([userId, estateId])
+}
+
+// ─── PHASE 2: ESTATE CORE ────────────────────────────────────────────────────
+
+enum OccupancyType {
+  OWNER
+  TENANT
+}
+
+enum ResidentStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+  REJECTED
+}
+
+enum UnitType {
+  APARTMENT
+  TERRACE
+  DETACHED
+  STUDIO
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  estateId  String
+  name      String
+  createdAt DateTime @default(now())
+  houses    House[]
+  estate    Estate   @relation(fields: [estateId], references: [id])
+
+  @@unique([estateId, name])
+}
+
+model House {
+  id              String           @id @default(cuid())
+  estateId        String
+  blockId         String?
+  houseNumber     String
+  unitType        UnitType         @default(APARTMENT)
+  isOccupied      Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  block           Block?           @relation(fields: [blockId], references: [id])
+  residentProfile ResidentProfile?
+  maintenanceRequests MaintenanceRequest[]
+}
+
+model ResidentProfile {
+  id                String         @id @default(cuid())
+  userId            String
+  estateId          String
+  houseId           String?        @unique
+  occupancyType     OccupancyType  @default(TENANT)
+  moveInDate        DateTime?
+  numberOfOccupants Int            @default(1)
+  status            ResidentStatus @default(PENDING)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  user              User           @relation(fields: [userId], references: [id])
+  house             House?         @relation(fields: [houseId], references: [id])
+  vehicles          Vehicle[]
+  visitors          Visitor[]
+  parkingSpace      ParkingSpace?
+
+  @@unique([userId, estateId])
+  @@index([estateId, status])
+}
+
+model Vehicle {
+  id                String          @id @default(cuid())
+  residentProfileId String
+  plate             String
+  make              String?
+  model             String?
+  color             String?
+  createdAt         DateTime        @default(now())
+  residentProfile   ResidentProfile @relation(fields: [residentProfileId], references: [id])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  estateId  String
+  authorId  String
+  title     String
+  body      String
+  isPinned  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  estate    Estate   @relation(fields: [estateId], references: [id])
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  estateId    String
+  authorId    String
+  title       String
+  description String?
+  location    String?
+  startAt     DateTime
+  endAt       DateTime?
+  createdAt   DateTime  @default(now())
+  estate      Estate    @relation(fields: [estateId], references: [id])
+}
+
+// ─── PHASE 3: OPERATIONS ─────────────────────────────────────────────────────
+
+enum MaintenanceStatus {
+  SUBMITTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model MaintenanceRequest {
+  id          String            @id @default(cuid())
+  estateId    String
+  residentId  String
+  houseId     String
+  title       String
+  description String
+  photos      String[]
+  status      MaintenanceStatus @default(SUBMITTED)
+  assignedTo  String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  house       House             @relation(fields: [houseId], references: [id])
+
+  @@index([estateId, status])
+}
+
+model Visitor {
+  id                String           @id @default(cuid())
+  estateId          String
+  residentProfileId String
+  name              String
+  phone             String?
+  purpose           String?
+  vehiclePlate      String?
+  preRegistered     Boolean          @default(false)
+  expectedAt        DateTime?
+  arrivedAt         DateTime?
+  departedAt        DateTime?
+  confirmedById     String?
+  createdAt         DateTime         @default(now())
+  residentProfile   ResidentProfile  @relation(fields: [residentProfileId], references: [id])
+
+  @@index([estateId, createdAt(sort: Desc)])
+}
+
+model ParkingSpace {
+  id                String           @id @default(cuid())
+  estateId          String
+  spaceCode         String
+  residentProfileId String?          @unique
+  isReserved        Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+  residentProfile   ResidentProfile? @relation(fields: [residentProfileId], references: [id])
+
+  @@unique([estateId, spaceCode])
+}
+
+// ─── PHASE 4: COMMERCE & TRANSPORT ───────────────────────────────────────────
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum RideStatus {
+  REQUESTED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Vendor {
+  id           String    @id @default(cuid())
+  estateId     String
+  userId       String
+  businessName String
+  description  String?
+  logoUrl      String?
+  isActive     Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  products     Product[]
+  orders       Order[]
+}
+
+model Product {
+  id          String      @id @default(cuid())
+  vendorId    String
+  estateId    String
+  name        String
+  description String?
+  price       Float
+  imageUrl    String?
+  stock       Int         @default(0)
+  isActive    Boolean     @default(true)
+  category    String?
+  createdAt   DateTime    @default(now())
+  vendor      Vendor      @relation(fields: [vendorId], references: [id])
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  estateId        String
+  residentId      String
+  vendorId        String
+  status          OrderStatus @default(PENDING)
+  total           Float
+  deliveryAddress String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  vendor          Vendor      @relation(fields: [vendorId], references: [id])
+  items           OrderItem[]
+
+  @@index([estateId, status])
+}
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  productId    String
+  quantity     Int
+  priceAtOrder Float
+  order        Order   @relation(fields: [orderId], references: [id])
+  product      Product @relation(fields: [productId], references: [id])
+}
+
+model RideRequest {
+  id              String     @id @default(cuid())
+  estateId        String
+  residentId      String
+  pickupLocation  String
+  dropoffLocation String
+  status          RideStatus @default(REQUESTED)
+  externalRideId  String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+}
+
+// ── Phase 5: Communication ──────────────────────────────────────────────────
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  IN_APP
+}
+
+model ChatRoom {
+  id            String        @id @default(cuid())
+  estateId      String
+  residentId    String
+  securityId    String?
+  createdAt     DateTime      @default(now())
+  lastMessageAt DateTime      @default(now())
+  messages      ChatMessage[]
+}
+
+model ChatMessage {
+  id       String   @id @default(cuid())
+  roomId   String
+  senderId String
+  body     String
+  sentAt   DateTime @default(now())
+  isRead   Boolean  @default(false)
+  room     ChatRoom @relation(fields: [roomId], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  estateId  String?
+  type      String
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt(sort: Desc)])
+}
+
+model NotificationPreference {
+  id              String              @id @default(cuid())
+  userId          String
+  estateId        String
+  category        String
+  channel         NotificationChannel
+  enabled         Boolean             @default(true)
+  quietHoursStart String?
+  quietHoursEnd   String?
+
+  @@unique([userId, estateId, category, channel])
+}
+
+model EstateNotificationConfig {
+  id       String  @id @default(cuid())
+  estateId String
+  category String
+  enabled  Boolean @default(true)
+
+  @@unique([estateId, category])
+}
+
+// ── Phase 6: Billing ────────────────────────────────────────────────────────
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum LevyFrequency {
+  MONTHLY
+  QUARTERLY
+  ANNUALLY
+}
+
+model Invoice {
+  id          String        @id @default(cuid())
+  estateId    String
+  residentId  String
+  houseId     String
+  amount      Float
+  description String
+  dueDate     DateTime
+  status      InvoiceStatus @default(PENDING)
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+  payments    Payment[]
+
+  @@index([residentId, status])
+  @@index([estateId, status])
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  residentId  String
+  amount      Float
+  method      String?
+  reference   String?
+  confirmedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+}
+
+model Levy {
+  id        String        @id @default(cuid())
+  estateId  String
+  name      String
+  amount    Float
+  frequency LevyFrequency
+  appliesTo String        @default("ALL")
+  isActive  Boolean       @default(true)
+  createdAt DateTime      @default(now())
+}
